@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rắn săn mồi</title>
+<style>
+:root{--bg:#10263a;--board:#16344d;--grid:#1d4260;--snake:#c9e86a;--eye:#10263a;--food:#ff6b81;--text:#e9f2f8;--muted:#8fb0c7;--btn:#1f4766;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#eaf3e4;--board:#f8fbf3;--grid:#e0ebd6;--snake:#3f7d2c;--eye:#f8fbf3;--food:#e0374f;--text:#1c3324;--muted:#5d7a64;--btn:#d4e4c8}}
+:root[data-theme="dark"]{--bg:#10263a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:"Baloo 2","Trebuchet MS",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:1.6rem;font-weight:800;letter-spacing:.5px}
+.bar{display:flex;gap:24px;font-size:1rem;color:var(--muted)}
+.bar b{color:var(--text);font-size:1.25rem}
+.wrap{position:relative;width:min(92vw,400px)}
+canvas{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:var(--board);touch-action:none}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;background:color-mix(in srgb,var(--bg) 78%,transparent);border-radius:14px;padding:16px;cursor:pointer}
+#ov strong{font-size:1.5rem}
+#ov span{color:var(--muted);max-width:26ch}
+.pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:8px}
+.pad button{font-size:1.4rem;border:0;border-radius:14px;background:var(--btn);color:var(--text);cursor:pointer}
+.pad button:active{transform:scale(.93)}
+.pad button:focus-visible,#ov:focus-visible{outline:3px solid var(--snake);outline-offset:2px}
+.up{grid-column:2}.lf{grid-column:1;grid-row:2}.dn{grid-column:2;grid-row:2}.rt{grid-column:3;grid-row:2}
+</style>
+</head>
+<body>
+<h1>Rắn săn mồi</h1>
+<div class="bar"><div>Điểm <b id="sc">0</b></div><div>Kỷ lục <b id="best">0</b></div></div>
+<div class="wrap">
+  <canvas id="c" width="400" height="400"></canvas>
+  <div id="ov" tabindex="0" role="button"><strong id="t1">Sẵn sàng chưa?</strong><span id="t2">Chạm vào đây, vuốt trên bàn chơi hoặc dùng phím mũi tên để điều khiển.</span></div>
+</div>
+<div class="pad">
+  <button class="up" data-d="u" aria-label="Lên">▲</button>
+  <button class="lf" data-d="l" aria-label="Trái">◀</button>
+  <button class="dn" data-d="d" aria-label="Xuống">▼</button>
+  <button class="rt" data-d="r" aria-label="Phải">▶</button>
+</div>
+<script>
+const N=20,S=20,cv=document.getElementById('c'),g=cv.getContext('2d');
+const ov=document.getElementById('ov'),scEl=document.getElementById('sc'),bEl=document.getElementById('best');
+const V={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]};
+let snake,dir,queue,food,score,timer,speed,best=0;
+try{best=+localStorage.getItem('ran-best')||0}catch(e){}
+bEl.textContent=best;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function reset(){
+  snake=[[10,10],[9,10],[8,10]];dir='r';queue=[];score=0;speed=130;scEl.textContent=0;placeFood();draw();
+}
+function placeFood(){
+  do{food=[Math.floor(Math.random()*N),Math.floor(Math.random()*N)]}
+  while(snake.some(p=>p[0]===food[0]&&p[1]===food[1]));
+}
+function turn(d){
+  const last=queue.length?queue[queue.length-1]:dir;
+  const o={u:'d',d:'u',l:'r',r:'l'};
+  if(d!==last&&d!==o[last]&&queue.length<3)queue.push(d);
+}
+function start(){
+  if(timer)return;
+  if(!snake||ov.dataset.over)reset();
+  delete ov.dataset.over;ov.style.display='none';loop();
+}
+function loop(){timer=setTimeout(()=>{step();if(timer)loop()},speed)}
+function step(){
+  if(queue.length)dir=queue.shift();
+  const h=[snake[0][0]+V[dir][0],snake[0][1]+V[dir][1]];
+  const hit=h[0]<0||h[1]<0||h[0]>=N||h[1]>=N||snake.some(p=>p[0]===h[0]&&p[1]===h[1]);
+  if(hit)return over();
+  snake.unshift(h);
+  if(h[0]===food[0]&&h[1]===food[1]){
+    score++;scEl.textContent=score;speed=Math.max(60,speed-3);placeFood();
+  }else snake.pop();
+  draw();
+}
+function over(){
+  clearTimeout(timer);timer=null;
+  if(score>best){best=score;bEl.textContent=best;try{localStorage.setItem('ran-best',best)}catch(e){}}
+  document.getElementById('t1').textContent='Hết lượt: '+score+' điểm';
+  document.getElementById('t2').textContent=score>=best&&score>0?'Kỷ lục mới! Chạm để chơi lại.':'Chạm để chơi lại.';
+  ov.dataset.over=1;ov.style.display='flex';
+}
+function draw(){
+  g.clearRect(0,0,400,400);
+  g.fillStyle=css('--grid');
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++)if((x+y)%2)g.fillRect(x*S,y*S,S,S);
+  g.fillStyle=css('--food');g.beginPath();g.arc(food[0]*S+S/2,food[1]*S+S/2,S*.38,0,7);g.fill();
+  g.fillStyle=css('--snake');
+  snake.forEach((p,i)=>{
+    const r=i?4:8,x=p[0]*S+1,y=p[1]*S+1,w=S-2;
+    g.beginPath();g.roundRect(x,y,w,w,r);g.fill();
+  });
+  const h=snake[0],e=V[dir],px=-e[1],py=e[0];
+  g.fillStyle=css('--eye');
+  [-1,1].forEach(s=>{g.beginPath();g.arc(h[0]*S+S/2+e[0]*4+px*s*4,h[1]*S+S/2+e[1]*4+py*s*4,2,0,7);g.fill()});
+}
+document.addEventListener('keydown',ev=>{
+  const m={ArrowUp:'u',w:'u',ArrowDown:'d',s:'d',ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r'}[ev.key];
+  if(m){ev.preventDefault();turn(m);start()}
+  else if(ev.key===' '||ev.key==='Enter'){if(!timer){ev.preventDefault();start()}}
+});
+document.querySelectorAll('.pad button').forEach(b=>b.addEventListener('click',()=>{turn(b.dataset.d);start()}));
+ov.addEventListener('click',start);
+let t0;
+cv.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
+cv.addEventListener('touchend',e=>{
+  if(!t0)return;const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+  turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'));start();t0=null;
+});
+reset();
+</script>
+</body>
+</html>
